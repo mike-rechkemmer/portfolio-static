@@ -1,0 +1,21 @@
+@font-face {
+  font-family: 'Red Hat Display';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts.gstatic.com/L3MvcmVkaGF0ZGlzcGxheS92MjEvOHZJZjd3VXIwbTgwd3dZZjBRQ1haell6VW9USzhSWlF2UmQtRDFOWWJteVdja2cudHRm.ttf") format('truetype');
+}
+@font-face {
+  font-family: 'Red Hat Display';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../fonts.gstatic.com/L3MvcmVkaGF0ZGlzcGxheS92MjEvOHZJZjd3VXIwbTgwd3dZZjBRQ1haell6VW9USzhSWlF2UmQtRDFOWWJsNldja2cudHRm.ttf") format('truetype');
+}
+@font-face {
+  font-family: 'Red Hat Display';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts.gstatic.com/L3MvcmVkaGF0ZGlzcGxheS92MjEvOHZJZjd3VXIwbTgwd3dZZjBRQ1haell6VW9USzhSWlF2UmQtRDFOWWJvdVJja2cudHRm.ttf") format('truetype');
+}

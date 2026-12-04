@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portfolio editor</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #172027; color: #f3f5f6; font: 16px system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .85rem 1rem; }
+  button, select { background: #283844; color: inherit; border: 1px solid #647581; border-radius: .4rem; padding: .5rem .75rem; font: inherit; }
+  button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
+  #save { background: #bdf3d3; color: #10291d; font-weight: 700; }
+  main { display: grid; grid-template-rows: auto auto 1fr; min-height: 100dvh; }
+  iframe { width: 100%; min-height: 70dvh; height: 100%; background: white; border: 0; }
+  p { margin: 0; padding: 0 1rem .7rem; color: #d3dbe0; }
+  #status { margin-left: auto; }
+</style>
+<main>
+  <header>
+    <label for="page">Page</label>
+    <select id="page"></select>
+    <button id="link">Edit link</button>
+    <button id="replace">Replace image</button>
+    <button id="duplicate">Duplicate project</button>
+    <button id="save">Save page</button>
+    <span id="status" role="status"></span>
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+  </header>
+  <p>Click text to edit it. Click an image, link, or portfolio card to select it before using the toolbar.</p>
+  <iframe id="preview" title="Editable portfolio preview" sandbox="allow-same-origin"></iframe>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const page = byId('page');
+const frame = byId('preview');
+const status = byId('status');
+const editables = 'h1,h2,h3,h4,h5,h6,p,li,figcaption,a,img,.vp-portfolio__item-wrap';
+const editableText = 'h1,h2,h3,h4,h5,h6,p,li,figcaption,a';
+let source, selected, current, dirty = false;
+let elements = [];
+
+function updateToolbar() {
+  byId('link').disabled = !selected?.closest('a') && !selected?.querySelector('a');
+  byId('replace').disabled = selected?.tagName !== 'IMG';
+  byId('duplicate').disabled = !selected?.closest('.vp-portfolio__item-wrap');
+  byId('save').disabled = !dirty;
+}
+
+function select(node) {
+  selected?.removeAttribute('data-editor-selected');
+  selected = node;
+  selected?.setAttribute('data-editor-selected', '');
+  updateToolbar();
+}
+
+function render() {
+  const view = source.cloneNode(true);
+  const base = view.createElement('base');
+  base.href = new URL('/site/' + current, location.href);
+  view.head.prepend(base);
+  elements = Array.from(source.querySelectorAll(editables));
+  view.querySelectorAll(editables).forEach((node, index) => {
+    node.dataset.editorIndex = index;
+    if (node.matches(editableText) && !node.querySelector(editableText + ',img')) node.contentEditable = 'plaintext-only';
+    if (node.tagName === 'IMG' && node.dataset.src) node.src = node.dataset.src;
+    if (node.tagName === 'IMG' && node.dataset.srcset) node.srcset = node.dataset.srcset;
+  });
+  const css = view.createElement('style');
+  css.textContent = `
+    .vp-portfolio__preloader-wrap { display:none!important }
+    .vp-portfolio__items { display:grid!important; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:15px; height:auto!important }
+    .vp-portfolio__item-wrap { width:auto!important; position:relative!important; left:auto!important; top:auto!important }
+    [data-editor-index]:hover { outline:2px dashed #2a90ce; outline-offset:2px }
+    [data-editor-selected] { outline:3px solid #167db8!important; outline-offset:2px }
+    [contenteditable]:focus { background:#2878ac35 }
+  `;
+  view.head.append(css);
+  select(null);
+  frame.srcdoc = '<!doctype html>\n' + view.documentElement.outerHTML;
+}
+
+frame.addEventListener('load', () => {
+  const doc = frame.contentDocument;
+  doc.addEventListener('click', event => {
+    if (event.target.closest('a,button')) event.preventDefault();
+    select(event.target.closest('[data-editor-index]'));
+  });
+  doc.addEventListener('submit', event => event.preventDefault());
+  doc.addEventListener('input', event => {
+    const target = event.target.closest('[contenteditable]');
+    if (!target) return;
+    elements[target.dataset.editorIndex].textContent = target.textContent;
+    dirty = true;
+    status.textContent = 'Unsaved changes';
+    updateToolbar();
+  });
+});
+
+async function openPage() {
+  const response = await fetch('/site/' + page.value);
+  if (!response.ok) { status.textContent = 'This page could not be loaded.'; return; }
+  source = new DOMParser().parseFromString(await response.text(), 'text/html');
+  current = page.value;
+  dirty = false;
+  status.textContent = '';
+  render();
+}
+
+page.addEventListener('change', () => {
+  if (dirty && !confirm('Discard unsaved changes on this page?')) { page.value = current; return; }
+  openPage();
+});
+window.addEventListener('beforeunload', event => { if (dirty) event.preventDefault(); });
+
+function edited() {
+  dirty = true;
+  status.textContent = 'Unsaved changes';
+  updateToolbar();
+}
+
+byId('link').onclick = () => {
+  const link = selected.closest('a') ?? selected.querySelector('a');
+  const original = elements[link.dataset.editorIndex];
+  const value = prompt('Link destination', original.getAttribute('href') ?? '');
+  if (value === null || /^(javascript|data|vbscript):/i.test(value.trim())) return;
+  original.setAttribute('href', value.trim());
+  link.setAttribute('href', value.trim());
+  edited();
+};
+byId('replace').onclick = () => byId('file').click();
+byId('file').onchange = async event => {
+  const file = event.target.files[0];
+  const image = selected;
+  event.target.value = '';
+  if (!file || !image) return;
+  const alt = prompt('Describe the image for visitors who cannot see it', image.alt);
+  if (alt === null) return;
+  try {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const response = await fetch('/image', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({type:file.type,data})});
+    if (!response.ok) throw Error();
+    const {path} = await response.json();
+    const url = '../'.repeat(current.split('/').length - 1) + path;
+    const original = elements[image.dataset.editorIndex];
+    for (const node of [original, image]) {
+      for (const key of ['srcset','data-srcset','data-src','data-lazy-src','sizes','width','height']) node.removeAttribute(key);
+      node.classList.remove('lazyload','lazyloading','lazyloaded');
+      node.src = url;
+      node.alt = alt;
+    }
+    edited();
+  } catch { status.textContent = 'Image upload failed. Choose a JPG, PNG, WebP, or GIF under 20 MB.'; }
+};
+byId('duplicate').onclick = () => {
+  const card = selected.closest('.vp-portfolio__item-wrap');
+  const original = elements[card.dataset.editorIndex];
+  const clone = original.cloneNode(true);
+  clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+  clone.className = clone.className.replace(/vp-portfolio__item-uid-[\w-]+/g, '');
+  original.after(clone);
+  edited();
+  render();
+};
+byId('save').onclick = async () => {
+  try {
+    const response = await fetch('/save', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ page:current, html:'<!doctype html>\n' + source.documentElement.outerHTML })
+    });
+    if (!response.ok) throw Error();
+    dirty = false;
+    status.textContent = 'Saved to disk';
+    updateToolbar();
+  } catch { status.textContent = 'Save failed. Check that the editor is running.'; }
+};
+fetch('/pages').then(response => response.json()).then(pages => {
+  for (const [path, title] of Object.entries(pages)) page.add(new Option(title, path));
+  return openPage();
+}).catch(() => { status.textContent = 'The page list could not be loaded.'; });
+</script>
+</html>
